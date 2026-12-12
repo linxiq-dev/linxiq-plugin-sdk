@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Linxiq plugin manifest V2",
+  "type": "object",
+  "required": ["manifestVersion", "id", "version", "runtime", "platforms", "entry", "tools", "events"],
+  "properties": {
+    "manifestVersion": { "const": 2 },
+    "id": {
+      "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$",
+      "not": { "enum": ["events", "computer", "browser", "command", "files", "services", "devices", "assist", "conventions", "preview", "feedback", "show"] }
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 100,
+      "pattern": "^(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)\\.(?:0|[1-9]\\d*)(?:-[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*)?(?:\\+[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*)?$"
+    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "runtime": { "enum": ["native", "node", "mcp"] },
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": { "enum": ["win32-x64", "win32-arm64", "win32-ia32", "darwin-x64", "darwin-arm64", "linux-x64", "linux-arm64"] }
+    },
+    "entry": {
+      "description": "Relative ASCII path inside the package. Runtime validation also checks reserved names and colliding paths.",
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^(?:[A-Za-z0-9_.-]{0,127}[A-Za-z0-9_-]/)*[A-Za-z0-9_.-]{0,127}[A-Za-z0-9_-]$"
+    },
+    "resources": {
+      "description": "Offer local owner resource discovery and binding.",
+      "type": "boolean",
+      "default": false
+    },
+    "tools": { "type": "array", "maxItems": 128, "uniqueItems": true, "items": { "$ref": "#/$defs/tool" } },
+    "events": {
+      "type": "array", "maxItems": 128, "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,127}$" }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "runtime": { "const": "native" } }, "required": ["runtime"] },
+      "then": { "properties": { "entry": { "pattern": "\\.exe$" } } }
+    },
+    {
+      "if": { "properties": { "runtime": { "const": "node" } }, "required": ["runtime"] },
+      "then": { "properties": { "entry": { "pattern": "\\.(?:js|cjs|mjs)$" } } }
+    },
+    {
+      "if": { "properties": { "runtime": { "const": "mcp" } }, "required": ["runtime"] },
+      "then": { "properties": { "entry": { "pattern": "\\.(?:exe|js|cjs|mjs)$" } } }
+    },
+    {
+      "if": { "properties": { "entry": { "pattern": "\\.exe$" } }, "required": ["entry"] },
+      "then": { "properties": { "platforms": { "items": { "enum": ["win32-x64", "win32-arm64", "win32-ia32"] } } } }
+    }
+  ],
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$" },
+    "tool": {
+      "type": "object",
+      "required": ["name", "scope", "effect"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "scope": { "$ref": "#/$defs/name" },
+        "effect": { "enum": ["read", "write"] },
+        "prepares": { "$ref": "#/$defs/name" },
+        "approval": { "const": "draft" }
+      },
+      "allOf": [
+        { "if": { "required": ["prepares"] }, "then": { "properties": { "effect": { "const": "read" } } } },
+        { "if": { "required": ["approval"] }, "then": { "properties": { "effect": { "const": "write" } } } }
+      ]
+    }
+  }
+}
