@@ -60,11 +60,18 @@ function checkResources(value) {
       if (!record(resource) || !identifier(resource.id) || !label(resource.label) ||
           !label(resource.kind) || resourceIds.has(resource.id)) throw new Error('Invalid plugin resource')
       resourceIds.add(resource.id)
-      return { id: resource.id, label: resource.label, kind: resource.kind }
+      return { id: resource.id, label: resource.label, kind: resource.kind, ...(resource.readOnly === true ? { readOnly: true } : {}) }
     })
     return { id: account.id, label: account.label, status: account.status, resources }
   })
   return { accounts, ...(value.diagnostics === undefined ? {} : { diagnostics: value.diagnostics }) }
+}
+
+function settingsPage(value) {
+  if (!record(value) || typeof value.title !== 'string' || (value.actions !== undefined && !Array.isArray(value.actions)) ||
+      !Array.isArray(value.sections) || value.sections.some(section => !record(section) || !Array.isArray(section.items)) ||
+      (value.sync !== undefined && !record(value.sync))) throw new Error('Invalid plugin settings page')
+  return value
 }
 
 function bindings(params) {
@@ -107,7 +114,9 @@ function toolDefinitions(declared, implementations) {
       throw new TypeError('Every manifest tool needs a valid implementation')
     }
     const { description, inputSchema, handle } = implementation
-    definitions.set(tool.name, { info: { name: tool.name, description, inputSchema }, handle, effect: tool.effect })
+    const { properties = {}, required = [] } = inputSchema
+    const scoped = ['account_id', 'resource_id', 'chat_id'].some(name => Object.hasOwn(properties, name) || required.includes(name))
+    definitions.set(tool.name, { info: { name: tool.name, description, inputSchema }, handle, effect: tool.effect, scoped })
   }
   if (definitions.size !== Object.keys(implementations).length) throw new TypeError('An implementation is missing from the manifest')
   return definitions
@@ -118,7 +127,7 @@ function toolDefinitions(declared, implementations) {
  * This standalone module can be copied next to a JavaScript plugin entry.
  */
 export function servePlugin({
-  manifest, tools = {}, resources, bind, onReady,
+  manifest, tools = {}, resources, bind, settings, onReady,
   input = process.stdin, output = process.stdout, eventTimeoutMs = 15_000,
 }) {
   if (!record(manifest) || manifest.manifestVersion !== 2 || !identifier(manifest.id) || !identifier(manifest.version) ||
@@ -129,6 +138,10 @@ export function servePlugin({
   const withResources = manifest.resources === true
   if (withResources && (typeof resources !== 'function' || typeof bind !== 'function')) {
     throw new TypeError('A resource-capable plugin must provide discovery and binding handlers')
+  }
+  const withSettings = manifest.settings === true
+  if (withSettings && (typeof settings?.get !== 'function' || typeof settings.set !== 'function')) {
+    throw new TypeError('A plugin with a settings page must provide settings.get and settings.set')
   }
   const definitions = toolDefinitions(manifest.tools, tools)
   const eventNames = new Set(manifest.events)
@@ -218,7 +231,7 @@ export function servePlugin({
       const approved = meta['linxiq.com/approved'] === true
       if (tool.effect === 'write' && !approved) throw new ProtocolError(-32003, 'This tool requires host approval')
       const result = await tool.handle(args, {
-        ...(withResources ? resourceScope(args) : {}),
+        ...(withResources && tool.scoped ? resourceScope(args) : {}),
         signal, approved,
         caller: identifier(meta['linxiq.com/caller']) ? meta['linxiq.com/caller'] : undefined,
         requestId: identifier(meta['linxiq.com/requestId']) ? meta['linxiq.com/requestId'] : undefined,
@@ -228,7 +241,12 @@ export function servePlugin({
       }
       return result
     }
-    if (withResources && method === 'plugins/resources') return checkResources(await resources({ signal }))
+    if (withResources && method === 'plugins/resources') return checkResources(await resources({ signal, wake: params?.wake === true }))
+    if (withSettings && method === 'plugins/settings.get') return settingsPage(await settings.get(record(params?.context) ? params.context : {}, { signal }))
+    if (withSettings && method === 'plugins/settings.set') {
+      if (!record(params?.change)) throw invalid('Invalid settings change')
+      return settingsPage(await settings.set(params.change, record(params.context) ? params.context : {}, { signal }))
+    }
     if (withResources && method === 'plugins/bind') {
       const result = await bind(bindings(params), { signal })
       if (result !== undefined && result?.ok !== true) throw new Error('The plugin did not accept the resource bindings')

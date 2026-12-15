@@ -55,6 +55,15 @@ test('validates the public manifest and tool approval relationships', async () =
   }
   assert.equal(validateManifest(native).id, 'native-sample')
   assert.throws(() => validateManifest({ ...native, platforms: ['linux-x64'] }))
+  const program = { ...native, entry: 'bin/demo', platforms: ['darwin-arm64', 'linux-x64'], settings: true }
+  assert.equal(validateManifest(program).settings, true)
+  assert.throws(() => validateManifest({ ...program, platforms: ['darwin-arm64', 'win32-x64'] }))
+  assert.throws(() => validateManifest({ ...program, entry: 'bin/demo.mjs' }))
+  assert.throws(() => validateManifest({ ...program, settings: 'yes' }))
+  const [preview, send] = native.tools
+  assert.equal(validateManifest({ ...native, tools: [{ ...send, approval: 'each' }] }).tools[0].approval, 'each')
+  assert.throws(() => validateManifest({ ...native, tools: [preview, { ...send, approval: 'each' }] }))
+  assert.throws(() => validateManifest({ ...native, tools: [{ ...send, approval: 'never' }] }))
 })
 
 test('signs, writes exact .lxp bytes, verifies both formats, and rejects tampering', async t => {
@@ -143,7 +152,7 @@ test('real Linxiq store inspects and installs the signed SDK archive and runs th
   })
   try {
     const tools = await runner.start()
-    assert.deepEqual(tools.map(tool => tool.name), ['notes_search'])
+    assert.deepEqual(tools.map(tool => tool.name), ['notes_search', 'notes_add', 'notes_delete'])
     const catalog = await runner.resources()
     const [account] = catalog.accounts
     const [notebook] = account.resources
@@ -151,6 +160,11 @@ test('real Linxiq store inspects and installs the signed SDK archive and runs th
     assert.equal((await runner.call('notes_search', args)).isError, true)
     assert.deepEqual(await runner.bind([{ accountId: account.id, resourceId: notebook.id, receiveEvents: false }]), { ok: true })
     assert.match((await runner.call('notes_search', args)).content[0].text, /温室观察/)
+    const scope = { account_id: account.id, resource_id: notebook.id }
+    await assert.rejects(runner.call('notes_add', { ...scope, title: '新笔记', text: '内容' }), { code: 'PLUGIN_APPROVAL_REQUIRED' })
+    assert.match((await runner.call('notes_add', { ...scope, title: '新笔记', text: '内容' }, { approved: true })).content[0].text, /已新增/)
+    assert.match((await runner.call('notes_search', { ...scope, query: '新笔记' })).content[0].text, /内容/)
+    assert.match((await runner.call('notes_delete', { ...scope, title: '新笔记' }, { approved: true })).content[0].text, /已删除/)
     await runner.bind([])
     assert.equal((await runner.call('notes_search', args)).isError, true)
   } finally {

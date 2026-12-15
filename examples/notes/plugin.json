@@ -1,12 +1,16 @@
 {
   "manifestVersion": 2,
   "id": "notes",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "runtime": "node",
   "platforms": ["win32-x64", "win32-arm64", "darwin-x64", "darwin-arm64", "linux-x64", "linux-arm64"],
   "entry": "plugin.mjs",
   "title": "Example notebook",
   "resources": true,
-  "tools": [{ "name": "notes_search", "scope": "notes.search", "effect": "read" }],
+  "tools": [
+    { "name": "notes_search", "scope": "notes.search", "effect": "read" },
+    { "name": "notes_add", "scope": "notes.write", "effect": "write" },
+    { "name": "notes_delete", "scope": "notes.delete", "effect": "write", "approval": "each" }
+  ],
   "events": []
 }

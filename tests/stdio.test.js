@@ -86,6 +86,36 @@ test('stdio advertises manifest tools, discovers and replaces bindings, and gate
   await host.done
 })
 
+test('a settings page is served with the context linxiq gives, and a tool without a resource needs none', async t => {
+  const input = new PassThrough(), output = new PassThrough(), seen = []
+  const frames = createInterface({ input: output })[Symbol.asyncIterator]()
+  const options = { manifest: { ...manifest, settings: true, tools: [{ name: 'example_about', effect: 'read' }] }, input, output,
+    resources: ({ wake }) => ({ accounts: [{ ...account, resources: [{ ...account.resources[0], readOnly: true }] }], diagnostics: [wake ? 'woken' : 'asleep'] }),
+    bind: () => {}, tools: { example_about: { inputSchema, handle: (_args, { resourceId }) => textResult(String(resourceId)) } } }
+  assert.throws(() => servePlugin(options), /settings/)
+  const page = { title: 'Example', sections: [{ id: 'main', title: 'Main', items: [{ kind: 'toggle', key: 'on', label: 'On', value: true }] }] }
+  const plugin = servePlugin({ ...options, settings: {
+    get: context => { seen.push(context); return page },
+    set: (change, context) => { seen.push(change, context); return change.key === 'bad' ? { title: 'no sections' } : { ...page, sync: { bindings: [] } } } } })
+  t.after(() => { plugin.close(); input.destroy(); output.destroy() })
+  let id = 0
+  const ask = async (method, params) => {
+    input.write(JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) + '\n')
+    return JSON.parse((await frames.next()).value)
+  }
+  await ask('initialize', { protocolVersion: '2025-06-18' })
+  input.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n')
+  const context = { peers: [{ id: 'agent', name: 'Codex' }], targets: [] }
+  assert.deepEqual((await ask('plugins/settings.get', { context })).result, page)
+  assert.deepEqual((await ask('plugins/settings.set', { change: { key: 'on', value: false }, context })).result.sync, { bindings: [] })
+  assert.deepEqual(seen, [context, { key: 'on', value: false }, context])
+  assert.equal((await ask('plugins/settings.set', { change: { key: 'bad' }, context })).error.code, -32603)
+  assert.equal((await ask('plugins/settings.set', {})).error.code, -32602)
+  assert.equal((await ask('tools/call', { name: 'example_about' })).result.content[0].text, 'undefined')
+  const found = (await ask('plugins/resources', { wake: true })).result
+  assert.deepEqual([found.diagnostics, found.accounts[0].resources[0].readOnly], [['woken'], true])
+})
+
 test('correlates event acknowledgments, rejects invalid events, and cancels a tool', async t => {
   const host = session(t)
   const event = { eventId: 'm1', name: 'note.created', accountId: 'account', chatId: 'notebook', timestamp: '2026-01-01T00:00:00Z' }

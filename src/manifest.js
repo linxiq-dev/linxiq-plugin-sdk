@@ -26,7 +26,7 @@ export function validateManifest(manifest) {
   if (!record(manifest) || manifest.manifestVersion !== 2) throw new TypeError('Expected a version 2 plugin manifest')
   if (!matches(manifest.id, PLUGIN_ID) || !packagePath(manifest.id) || RESERVED_IDS.has(manifest.id)) throw new TypeError('Invalid plugin id')
   if (!matches(manifest.version, VERSION) || manifest.version.length > 100) throw new TypeError('Invalid plugin version')
-  const { title, runtime, platforms, entry, resources, tools, events } = manifest
+  const { title, runtime, platforms, entry, resources, settings, tools, events } = manifest
   if (title !== undefined && (typeof title !== 'string' || !title.trim() || title.length > 128 || CONTROL.test(title))) {
     throw new TypeError('Invalid plugin title')
   }
@@ -34,14 +34,16 @@ export function validateManifest(manifest) {
       entry === 'plugin.json' || entry.toLowerCase() === 'plugin.signature.json') throw new TypeError('Invalid plugin runtime or entry')
   requireNames(platforms, 7, PLATFORM, 'plugin platform list')
   const executable = entry.endsWith('.exe')
-  if (!platforms.length || (executable && platforms.some(platform => !platform.startsWith('win32-')))) {
-    throw new TypeError('Plugin platform list is empty or includes an unsupported platform for .exe')
-  }
   const script = /\.(?:cjs|mjs|js)$/.test(entry)
-  if (runtime === 'native' && !executable || runtime === 'node' && !script || runtime === 'mcp' && !executable && !script) {
+  // A program is built for its system: an .exe for Windows, a file of any other name for a Mac or Linux.
+  if (!platforms.length || (!script && platforms.some(platform => platform.startsWith('win32-') !== executable))) {
+    throw new TypeError('A program lists only systems it was built for: .exe for win32, any other name for darwin and linux')
+  }
+  if (runtime === 'native' && script || runtime === 'node' && !script) {
     throw new TypeError('Entry extension is not supported by the selected runtime')
   }
   if (resources !== undefined && typeof resources !== 'boolean') throw new TypeError('Invalid plugin resource capability')
+  if (settings !== undefined && typeof settings !== 'boolean') throw new TypeError('Invalid plugin settings capability')
   requireNames(events, 128, EVENT, 'plugin event declarations')
   if (!Array.isArray(tools) || tools.length > 128) throw new TypeError('Invalid plugin tool declarations')
   const names = new Map()
@@ -49,7 +51,7 @@ export function validateManifest(manifest) {
     if (!record(tool) || !matches(tool.name, NAME) || !matches(tool.scope, NAME) ||
         !tool.name.startsWith(manifest.id + '_') || names.has(tool.name) || !['read', 'write'].includes(tool.effect) ||
         (tool.prepares !== undefined && (tool.effect !== 'read' || !matches(tool.prepares, NAME))) ||
-        (tool.approval !== undefined && (tool.effect !== 'write' || tool.approval !== 'draft'))) {
+        (tool.approval !== undefined && (tool.effect !== 'write' || !['draft', 'each'].includes(tool.approval)))) {
       throw new TypeError('Invalid plugin tool declaration')
     }
     names.set(tool.name, tool)

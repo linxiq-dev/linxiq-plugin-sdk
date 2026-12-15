@@ -15,9 +15,15 @@ node bin/linxiq-plugin.js pack build/notes build/notes.lxp
 node bin/linxiq-plugin.js verify build/notes.lxp notes-dev build/notes-public.pem
 ```
 
-在支持 V2 的灵栖设备上，让所有者核对并信任 `notes-dev` 对应的公钥，安装 `build/notes.lxp`。
-在插件管理中绑定 `local-notes` 账号下的 `sample-notebook`，为需要发起查询的设备授予
-`notes.search`，然后调用 `notes_search`。例如使用 `{"account_id":"local-notes","resource_id":"sample-notebook","query":"薄荷"}`。
+在灵栖设备上试用：
+
+1. 让设备的主人核对并信任 `notes-dev` 对应的公钥。把公钥写进 `{"trustedKeys":{"notes-dev":"<公钥 PEM>"}}`，再执行
+   `linxiq plugin configure <这个文件>`。这条命令会替换这台设备上现有的插件设置，只在开发机上用。
+2. 在 设置 → 插件中心 →「本地安装」选择 `build/notes.lxp`，点「启用」。
+3. 点「设置」，打开「示例笔记本」。
+4. 让 Agent 调用 `link_notes_search`，参数是 `{"account_id":"local-notes","resource_id":"sample-notebook","query":"薄荷"}`。
+
+`notes_add` 第一次使用时会问本人一次，`notes_delete` 每次都问。
 
 公钥要通过可信渠道分发。私钥留在签名方，用发布专用密钥替代示例开发密钥；
 `sign` 要求私钥位于包目录之外，`pack` 拒绝覆盖已存在的 `.lxp` 文件。
@@ -26,10 +32,13 @@ node bin/linxiq-plugin.js verify build/notes.lxp notes-dev build/notes-public.pe
 
 - 用 [manifest schema](schema/plugin-manifest.schema.json) 编写 `plugin.json`。工具名使用
   `<插件 ID>_` 前缀。SDK 的 `validateManifest` 还检查平台、工具名唯一性和批准关系。
-- JavaScript 插件可以使用 [stdio helper](src/stdio.js) 处理初始化、工具调用、资源发现与绑定、事件回执。
+- JavaScript 插件可以使用 [stdio helper](src/stdio.js) 处理初始化、工具调用、资源选择、设置页和事件回执。
   像示例一样将这个模块复制到待签名目录，插件运行时便可直接导入随包代码。
-- 原生插件可用任意语言实现同一 [stdio 协议](docs/protocol.md)。在 Windows 上将自包含的 `.exe` 及所需
-  运行资产放入待签名目录，设置匹配的 `platforms`，再用同一个 CLI 签名打包。
+- 原生插件可用任意语言实现同一 [stdio 协议](docs/protocol.md)。把自包含的程序及所需运行资产放入待签名目录，
+  设置匹配的 `platforms`，再用同一个 CLI 签名打包。Windows 的入口是 `.exe`，Mac 和 Linux 的入口是其他名字的可执行文件，
+  安装时由灵栖加上执行权限。一个包只放一个系统的程序。
+- 插件启动时只有 `LINXIQ_PLUGIN_HOME` 和 `LINXIQ_PLUGIN_CONFIG` 两个环境变量（Windows 另有 `SystemRoot`），
+  没有 `PATH`，不要依赖它查找其他程序。
 - 详见 [.lxp 文件与签名格式](docs/lxp.md)。
 
 SDK 可作为 Node ESM 模块使用。根入口导出 `servePlugin`、`textResult`、`resourceScope`、

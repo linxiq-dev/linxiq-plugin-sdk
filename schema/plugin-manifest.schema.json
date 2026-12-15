@@ -30,7 +30,12 @@
       "pattern": "^(?:[A-Za-z0-9_.-]{0,127}[A-Za-z0-9_-]/)*[A-Za-z0-9_.-]{0,127}[A-Za-z0-9_-]$"
     },
     "resources": {
-      "description": "Offer local owner resource discovery and binding.",
+      "description": "Offer content the owner chooses from. Without a settings page of the plugin's own, linxiq shows the choice.",
+      "type": "boolean",
+      "default": false
+    },
+    "settings": {
+      "description": "The plugin returns a settings page of its own (plugins/settings.get and plugins/settings.set).",
       "type": "boolean",
       "default": false
     },
@@ -43,19 +48,19 @@
   "allOf": [
     {
       "if": { "properties": { "runtime": { "const": "native" } }, "required": ["runtime"] },
-      "then": { "properties": { "entry": { "pattern": "\\.exe$" } } }
+      "then": { "properties": { "entry": { "not": { "pattern": "\\.(?:js|cjs|mjs)$" } } } }
     },
     {
       "if": { "properties": { "runtime": { "const": "node" } }, "required": ["runtime"] },
       "then": { "properties": { "entry": { "pattern": "\\.(?:js|cjs|mjs)$" } } }
     },
     {
-      "if": { "properties": { "runtime": { "const": "mcp" } }, "required": ["runtime"] },
-      "then": { "properties": { "entry": { "pattern": "\\.(?:exe|js|cjs|mjs)$" } } }
-    },
-    {
       "if": { "properties": { "entry": { "pattern": "\\.exe$" } }, "required": ["entry"] },
       "then": { "properties": { "platforms": { "items": { "enum": ["win32-x64", "win32-arm64", "win32-ia32"] } } } }
+    },
+    {
+      "if": { "properties": { "entry": { "not": { "pattern": "\\.(?:exe|js|cjs|mjs)$" } } }, "required": ["entry"] },
+      "then": { "properties": { "platforms": { "items": { "enum": ["darwin-x64", "darwin-arm64", "linux-x64", "linux-arm64"] } } } }
     }
   ],
   "$defs": {
@@ -68,7 +73,10 @@
         "scope": { "$ref": "#/$defs/name" },
         "effect": { "enum": ["read", "write"] },
         "prepares": { "$ref": "#/$defs/name" },
-        "approval": { "const": "draft" }
+        "approval": {
+          "description": "Ask the person every time: each shows the arguments, draft the preview a tool with prepares made. Without it an Agent's first write is asked once and then kept.",
+          "enum": ["draft", "each"]
+        }
       },
       "allOf": [
         { "if": { "required": ["prepares"] }, "then": { "properties": { "effect": { "const": "read" } } } },
