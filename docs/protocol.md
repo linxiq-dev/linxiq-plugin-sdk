@@ -83,9 +83,13 @@ SDK 接受 `resources({signal,wake})` 和 `bind(resourceBindings,{signal})` 两�
 | `status` | 只显示 |
 
 - 返回里可带 `sync`，灵栖照它保存：`bindings` 是完整的绑定快照，`routes` 是事件去向，每条有
-  `id`、`name`、`accountId`、`chatId`、`targetId`、`includeText`。`targetId` 是 `peer:<Agent 的 id>`、`targets` 里的 id，
+  `id`、`name`、`accountId`、`chatId`、`targetId`、`includeText`。`name` 是清单 `events` 里的事件名，不是给人看的名字；
+  写错的去向不保存，事件也就没人收到，灵栖会在插件日志里记一条。`targetId` 是 `peer:<Agent 的 id>`、`targets` 里的 id，
   或 `drop`（不交给任何人）。`accountId` 和 `chatId` 可以用 `*`，`fallback:true` 的规则只在没有更具体的规则时生效。
 - 有设置页的插件自己决定 Agent 能用哪些内容，灵栖不再按绑定限制调用。写操作仍按上面的规则问本人。
+- `bindings` 和 `routes` 各最多 512 条，所以不要给每个账号登记一条。内容可能很多时，清单里不写 `resources`，`bindings` 给空数组，
+  每条规则只给一条 `accountId:"*"` 的去向，哪些账号适用由插件自己判断。
+- 一节最多显示 128 项，一个下拉最多 256 个选项，更长的要自己分页或让本人输入。
 - `linxiq:` 开头的 `id`、`key` 和 `action` 留给灵栖。页面最后会由灵栖加上「可以执行写操作的 Agent」一节。
 
 SDK 里传 `settings:{get(context,{signal}),set(change,context,{signal})}`。
